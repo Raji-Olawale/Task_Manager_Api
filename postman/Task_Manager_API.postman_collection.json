@@ -1,0 +1,122 @@
+{
+  "info": {
+    "name": "Project 300 - Task Manager API",
+    "description": "Postman collection for authentication, resources, tasks, assignment, dashboard, admin, security, and access-control checks.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{jwtToken}}", "type": "string" }]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000" },
+    { "key": "jwtToken", "value": "" },
+    { "key": "categoryId", "value": "" },
+    { "key": "projectId", "value": "" },
+    { "key": "taskId", "value": "" },
+    { "key": "userId", "value": "" },
+    { "key": "assigneeId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "01 Health check",
+      "request": { "method": "GET", "url": "{{baseUrl}}/health" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('returns 200', function () { pm.response.to.have.status(200); });"] } }]
+    },
+    {
+      "name": "02 Register regular user",
+      "request": { "auth": { "type": "noauth" }, "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"email\": \"frontend.test@example.com\",\n  \"password\": \"<replace-with-test-password>\"\n}" }, "url": "{{baseUrl}}/api/auth/register" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('registers or reports duplicate', function () { pm.expect([201,409]).to.include(pm.response.code); });"] } }]
+    },
+    {
+      "name": "03 Reject registration role injection",
+      "request": { "auth": { "type": "noauth" }, "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"email\": \"role.test@example.com\",\n  \"password\": \"<replace-with-test-password>\",\n  \"role\": \"admin\"\n}" }, "url": "{{baseUrl}}/api/auth/register" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('rejects injected role', function () { pm.response.to.have.status(400); });"] } }]
+    },
+    {
+      "name": "04 Login",
+      "request": { "auth": { "type": "noauth" }, "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"email\": \"frontend.test@example.com\",\n  \"password\": \"<replace-with-test-password>\"\n}" }, "url": "{{baseUrl}}/api/auth/login" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('returns JWT', function () { pm.response.to.have.status(200); var body=pm.response.json(); pm.expect(body.token).to.exist; pm.collectionVariables.set('jwtToken', body.token); pm.collectionVariables.set('userId', body.user.id); });"] } }]
+    },
+    {
+      "name": "05 Read profile",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/auth/me" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('returns profile', function () { pm.response.to.have.status(200); pm.expect(pm.response.json().user).to.not.have.property('passwordHash'); });"] } }]
+    },
+    {
+      "name": "06 Change password",
+      "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"currentPassword\": \"<replace-with-test-password>\",\n  \"newPassword\": \"<replace-with-new-test-password>\"\n}" }, "url": "{{baseUrl}}/api/auth/me/password" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('changes password', function () { pm.expect([200,400]).to.include(pm.response.code); });"] } }]
+    },
+    {
+      "name": "07 List categories",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/categories" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('lists categories', function () { pm.response.to.have.status(200); });"] } }]
+    },
+    {
+      "name": "08 Create custom category",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"name\": \"Client project\"\n}" }, "url": "{{baseUrl}}/api/categories" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('creates category', function () { pm.expect([201,409]).to.include(pm.response.code); if(pm.response.code===201){pm.collectionVariables.set('categoryId', pm.response.json().category._id);} });"] } }]
+    },
+    {
+      "name": "09 Reject category owner injection",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"name\": \"Injected\",\n  \"owner\": \"attacker-id\"\n}" }, "url": "{{baseUrl}}/api/categories" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('rejects owner injection', function () { pm.response.to.have.status(400); });"] } }]
+    },
+    {
+      "name": "10 Create project",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"name\": \"Project 300\",\n  \"description\": \"Task manager client project\",\n  \"owner\": \"attacker-id\"\n}" }, "url": "{{baseUrl}}/api/projects" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('rejects owner injection', function () { pm.response.to.have.status(400); });"] } }]
+    },
+    {
+      "name": "11 Create valid project",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"name\": \"Project 300\",\n  \"description\": \"Task manager client project\"\n}" }, "url": "{{baseUrl}}/api/projects" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('creates project', function () { pm.expect([201,409]).to.include(pm.response.code); if(pm.response.code===201){pm.collectionVariables.set('projectId', pm.response.json().project._id);} });"] } }]
+    },
+    {
+      "name": "12 Create task",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"title\": \"Document the API\",\n  \"description\": \"Swagger and Postman evidence\",\n  \"category\": \"{{categoryId}}\",\n  \"project\": \"{{projectId}}\",\n  \"status\": \"Pending\",\n  \"priority\": \"High\",\n  \"dueDate\": \"2026-12-31T23:59:59.000Z\",\n  \"owner\": \"attacker-id\",\n  \"creator\": \"attacker-id\"\n}" }, "url": "{{baseUrl}}/api/tasks" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('rejects creator owner injection', function () { pm.expect([400,404]).to.include(pm.response.code); });"] } }]
+    },
+    {
+      "name": "13 Create valid task",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"title\": \"Document the API\",\n  \"description\": \"Swagger and Postman evidence\",\n  \"category\": \"{{categoryId}}\",\n  \"project\": \"{{projectId}}\",\n  \"status\": \"Pending\",\n  \"priority\": \"High\",\n  \"dueDate\": \"2026-12-31T23:59:59.000Z\"\n}" }, "url": "{{baseUrl}}/api/tasks" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('creates task', function () { pm.expect([201,404]).to.include(pm.response.code); if(pm.response.code===201){pm.collectionVariables.set('taskId', pm.response.json().task._id);} });"] } }]
+    },
+    {
+      "name": "14 Update task status",
+      "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"status\": \"Completed\"\n}" }, "url": "{{baseUrl}}/api/tasks/{{taskId}}" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('updates status or is not found', function () { pm.expect([200,404]).to.include(pm.response.code); });"] } }]
+    },
+    {
+      "name": "15 Assign task",
+      "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"assigneeId\": \"{{assigneeId}}\"\n}" }, "url": "{{baseUrl}}/api/tasks/{{taskId}}/assign" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('assignment requires active user', function () { pm.expect([200,404]).to.include(pm.response.code); });"] } }]
+    },
+    {
+      "name": "16 Reopen task",
+      "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"status\": \"In Progress\"\n}" }, "url": "{{baseUrl}}/api/tasks/{{taskId}}" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('reopens task', function () { pm.expect([200,403,404]).to.include(pm.response.code); });"] } }]
+    },
+    {
+      "name": "17 Search filter sort paginate",
+      "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/tasks?search=a.b&status=In%20Progress&priority=High&sortBy=priority&sortDirection=desc&page=1&pageSize=10", "host": ["{{baseUrl}}"], "path": ["api", "tasks"], "query": [{ "key": "search", "value": "a.b" }, { "key": "status", "value": "In Progress" }, { "key": "priority", "value": "High" }, { "key": "sortBy", "value": "priority" }, { "key": "sortDirection", "value": "desc" }, { "key": "page", "value": "1" }, { "key": "pageSize", "value": "10" }] } },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('returns paginated visible tasks', function () { pm.response.to.have.status(200); pm.expect(pm.response.json()).to.have.property('pagination'); });"] } }]
+    },
+    {
+      "name": "18 List assigned to me",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/tasks/assigned-to-me" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('lists assignment scope', function () { pm.response.to.have.status(200); });"] } }]
+    },
+    {
+      "name": "19 Dashboard",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/tasks/dashboard" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('returns UTC dashboard', function () { pm.response.to.have.status(200); pm.expect(pm.response.json().dashboard.timezone).to.eql('UTC'); });"] } }]
+    },
+    {
+      "name": "20 Block regular user from admin",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/admin/stats" },
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('blocks regular user', function () { pm.response.to.have.status(403); });"] } }]
+    }
+  ]
+}

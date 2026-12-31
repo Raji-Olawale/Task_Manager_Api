@@ -1,0 +1,206 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Project 300 Task Manager API",
+    "version": "1.0.0",
+    "description": "JWT-authenticated task management API. Private resources are scoped to the authenticated owner, creator, or assignee."
+  },
+  "servers": [
+    { "url": "http://localhost:5000", "description": "Local server" }
+  ],
+  "tags": [
+    { "name": "Health" },
+    { "name": "Authentication" },
+    { "name": "Categories" },
+    { "name": "Projects" },
+    { "name": "Tasks" },
+    { "name": "Admin" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": { "error": { "type": "string", "example": "Authentication required" } }
+      },
+      "Pagination": {
+        "type": "object",
+        "required": ["currentPage", "pageSize", "total"],
+        "properties": {
+          "currentPage": { "type": "integer", "minimum": 1, "example": 1 },
+          "pageSize": { "type": "integer", "minimum": 1, "maximum": 100, "example": 10 },
+          "total": { "type": "integer", "minimum": 0, "example": 24 }
+        }
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "email": { "type": "string", "format": "email" },
+          "displayName": { "type": "string", "example": "Ada" },
+          "role": { "type": "string", "enum": ["user", "admin"] },
+          "isActive": { "type": "boolean" }
+        }
+      },
+      "Category": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string", "minLength": 2, "maxLength": 50 },
+          "owner": { "type": "string", "nullable": true },
+          "isSystem": { "type": "boolean" }
+        }
+      },
+      "Project": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+          "description": { "type": "string", "maxLength": 500 },
+          "owner": { "type": "string" }
+        }
+      },
+      "Task": {
+        "type": "object",
+        "required": ["title", "category", "project"],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+          "description": { "type": "string", "maxLength": 2000 },
+          "category": { "type": "string" },
+          "project": { "type": "string" },
+          "status": { "type": "string", "enum": ["Pending", "In Progress", "Completed", "Cancelled"], "default": "Pending" },
+          "priority": { "type": "string", "enum": ["Low", "Medium", "High", "Urgent"], "default": "Medium" },
+          "dueDate": { "type": "string", "format": "date-time", "nullable": true },
+          "creator": { "type": "string" },
+          "owner": { "type": "string" },
+          "assignee": { "type": "string", "nullable": true },
+          "completedAt": { "type": "string", "format": "date-time", "nullable": true }
+        }
+      }
+    },
+    "responses": {
+      "Unauthorized": { "description": "Missing, invalid, expired, or revoked authentication", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "Forbidden": { "description": "The authenticated account lacks permission", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "Validation": { "description": "Invalid or unsupported input", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "NotFound": { "description": "The resource was not found or is outside access", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "Conflict": { "description": "Duplicate or invalid state change", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+    }
+  },
+  "security": [],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["Health"],
+        "summary": "Check API health",
+        "responses": { "200": { "description": "The API is running", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "string", "example": "ok" } } } } } } }
+      }
+    },
+    "/api/auth/register": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Register a regular user",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["email", "password"], "properties": { "email": { "type": "string", "format": "email" }, "password": { "type": "string", "minLength": 8 } } } } } },
+        "responses": { "201": { "description": "Account created" }, "400": { "$ref": "#/components/responses/Validation" }, "409": { "$ref": "#/components/responses/Conflict" }, "429": { "description": "Too many authentication attempts" } }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Log in and receive a JWT",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["email", "password"], "properties": { "email": { "type": "string", "format": "email" }, "password": { "type": "string" } } } } } },
+        "responses": { "200": { "description": "JWT and safe user fields" }, "400": { "$ref": "#/components/responses/Validation" }, "401": { "$ref": "#/components/responses/Unauthorized" }, "429": { "description": "Too many authentication attempts" } }
+      }
+    },
+    "/api/auth/me": {
+      "get": { "tags": ["Authentication"], "summary": "Read the current profile", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Safe profile" }, "401": { "$ref": "#/components/responses/Unauthorized" } } },
+      "patch": {
+        "tags": ["Authentication"], "summary": "Update display name", "security": [{ "bearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["displayName"], "properties": { "displayName": { "type": "string", "minLength": 1, "maxLength": 80 } } } } } },
+        "responses": { "200": { "description": "Updated profile" }, "400": { "$ref": "#/components/responses/Validation" }, "401": { "$ref": "#/components/responses/Unauthorized" } }
+      }
+    },
+    "/api/auth/me/password": {
+      "patch": {
+        "tags": ["Authentication"], "summary": "Change password and invalidate older JWTs", "security": [{ "bearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["currentPassword", "newPassword"], "properties": { "currentPassword": { "type": "string" }, "newPassword": { "type": "string", "minLength": 8 } } } } } },
+        "responses": { "200": { "description": "Password changed" }, "400": { "$ref": "#/components/responses/Validation" }, "401": { "$ref": "#/components/responses/Unauthorized" } }
+      }
+    },
+    "/api/categories": {
+      "get": { "tags": ["Categories"], "summary": "List system categories and owned custom categories", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Category list" }, "401": { "$ref": "#/components/responses/Unauthorized" } } },
+      "post": {
+        "tags": ["Categories"], "summary": "Create a custom category", "security": [{ "bearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["name"], "properties": { "name": { "type": "string", "minLength": 2, "maxLength": 50 } } } } } },
+        "responses": { "201": { "description": "Category created" }, "400": { "$ref": "#/components/responses/Validation" }, "409": { "$ref": "#/components/responses/Conflict" } }
+      }
+    },
+    "/api/categories/{categoryId}": {
+      "patch": { "tags": ["Categories"], "summary": "Update a custom owned category", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "categoryId", "in": "path", "required": true, "schema": { "type": "string" } }], "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["name"], "properties": { "name": { "type": "string" } } } } } }, "responses": { "200": { "description": "Category updated" }, "404": { "$ref": "#/components/responses/NotFound" } } },
+      "delete": { "tags": ["Categories"], "summary": "Delete a custom category if unused", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "categoryId", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Category deleted" }, "409": { "$ref": "#/components/responses/Conflict" }, "404": { "$ref": "#/components/responses/NotFound" } } }
+    },
+    "/api/projects": {
+      "get": { "tags": ["Projects"], "summary": "List owned projects", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Project list" } } },
+      "post": { "tags": ["Projects"], "summary": "Create a project", "security": [{ "bearerAuth": [] }], "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Project" } } } }, "responses": { "201": { "description": "Project created" }, "400": { "$ref": "#/components/responses/Validation" }, "409": { "$ref": "#/components/responses/Conflict" } } }
+    },
+    "/api/projects/{projectId}": {
+      "get": { "tags": ["Projects"], "summary": "Read an owned project", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Project" }, "404": { "$ref": "#/components/responses/NotFound" } } },
+      "patch": { "tags": ["Projects"], "summary": "Partially update an owned project", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } }], "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "properties": { "name": { "type": "string" }, "description": { "type": "string" } } } } } }, "responses": { "200": { "description": "Project updated" }, "400": { "$ref": "#/components/responses/Validation" }, "404": { "$ref": "#/components/responses/NotFound" } } },
+      "delete": { "tags": ["Projects"], "summary": "Delete an owned unused project", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Project deleted" }, "409": { "$ref": "#/components/responses/Conflict" }, "404": { "$ref": "#/components/responses/NotFound" } } }
+    },
+    "/api/tasks": {
+      "get": {
+        "tags": ["Tasks"], "summary": "Search, filter, sort, and paginate visible tasks", "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "search", "in": "query", "description": "Escaped regex text matched against title and description", "schema": { "type": "string" } },
+          { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["Pending", "In Progress", "Completed", "Cancelled"] } },
+          { "name": "priority", "in": "query", "schema": { "type": "string", "enum": ["Low", "Medium", "High", "Urgent"] } },
+          { "name": "category", "in": "query", "schema": { "type": "string" } },
+          { "name": "project", "in": "query", "schema": { "type": "string" } },
+          { "name": "dueDate", "in": "query", "description": "UTC calendar date", "schema": { "type": "string", "format": "date" } },
+          { "name": "dueFrom", "in": "query", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "dueTo", "in": "query", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "overdue", "in": "query", "schema": { "type": "boolean" } },
+          { "name": "sortBy", "in": "query", "schema": { "type": "string", "enum": ["createdAt", "dueDate", "priority"], "default": "createdAt" } },
+          { "name": "sortDirection", "in": "query", "schema": { "type": "string", "enum": ["asc", "desc"], "default": "desc" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "default": 1 } },
+          { "name": "pageSize", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 10 } }
+        ],
+        "responses": { "200": { "description": "Visible tasks and pagination", "content": { "application/json": { "schema": { "type": "object", "properties": { "tasks": { "type": "array", "items": { "$ref": "#/components/schemas/Task" } }, "pagination": { "$ref": "#/components/schemas/Pagination" } } } } } }, "400": { "$ref": "#/components/responses/Validation" } }
+      },
+      "post": { "tags": ["Tasks"], "summary": "Create a task", "security": [{ "bearerAuth": [] }], "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["title", "category", "project"], "properties": { "title": { "type": "string" }, "description": { "type": "string" }, "category": { "type": "string" }, "project": { "type": "string" }, "status": { "type": "string", "enum": ["Pending", "In Progress", "Completed", "Cancelled"], "default": "Pending" }, "priority": { "type": "string", "enum": ["Low", "Medium", "High", "Urgent"], "default": "Medium" }, "dueDate": { "type": "string", "format": "date-time", "nullable": true } } } } } }, "responses": { "201": { "description": "Task created" }, "400": { "$ref": "#/components/responses/Validation" }, "404": { "$ref": "#/components/responses/NotFound" } } }
+    },
+    "/api/tasks/assigned-to-me": { "get": { "tags": ["Tasks"], "summary": "List tasks assigned to the current user", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Assigned tasks" } } } },
+    "/api/tasks/created-by-me": { "get": { "tags": ["Tasks"], "summary": "List tasks created by the current user", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Created tasks" } } } },
+    "/api/tasks/dashboard": { "get": { "tags": ["Tasks"], "summary": "Get UTC dashboard statistics", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Visible-task totals, status counts, due dates, and completion statistics" } } } },
+    "/api/tasks/category/{categoryId}": { "get": { "tags": ["Tasks"], "summary": "List visible tasks in a category", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "categoryId", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Task list" } } } },
+    "/api/tasks/project/{projectId}": { "get": { "tags": ["Tasks"], "summary": "List visible tasks in a project", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Task list" } } } },
+    "/api/tasks/{taskId}": {
+      "get": { "tags": ["Tasks"], "summary": "Read a visible task", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "taskId", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Task" }, "404": { "$ref": "#/components/responses/NotFound" } } },
+      "patch": { "tags": ["Tasks"], "summary": "Update task details as creator or status as assignee", "description": "Only the creator may change title, description, category, project, priority, or dueDate. An assignee may send status only.", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "taskId", "in": "path", "required": true, "schema": { "type": "string" } }], "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "properties": { "title": { "type": "string" }, "description": { "type": "string" }, "category": { "type": "string" }, "project": { "type": "string" }, "status": { "type": "string", "enum": ["Pending", "In Progress", "Completed", "Cancelled"] }, "priority": { "type": "string", "enum": ["Low", "Medium", "High", "Urgent"] }, "dueDate": { "type": "string", "format": "date-time", "nullable": true } } } } } }, "responses": { "200": { "description": "Task updated" }, "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" } } },
+      "delete": { "tags": ["Tasks"], "summary": "Delete a task as creator", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "taskId", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Task deleted" }, "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" } } }
+    },
+    "/api/tasks/{taskId}/assign": {
+      "patch": { "tags": ["Tasks"], "summary": "Assign or reassign a task", "description": "Only the creator may assign. The assignee must exist and be active.", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "taskId", "in": "path", "required": true, "schema": { "type": "string" } }], "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["assigneeId"], "properties": { "assigneeId": { "type": "string" } } } } } }, "responses": { "200": { "description": "Task reassigned" }, "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" } } }
+    },
+    "/api/admin/users": {
+      "get": { "tags": ["Admin"], "summary": "List users", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "role", "in": "query", "schema": { "type": "string", "enum": ["user", "admin"] } }, { "name": "active", "in": "query", "schema": { "type": "boolean" } }, { "name": "search", "in": "query", "schema": { "type": "string" } }, { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1 } }, { "name": "pageSize", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100 } }], "responses": { "200": { "description": "Safe user list and pagination" }, "403": { "$ref": "#/components/responses/Forbidden" } } }
+    },
+    "/api/admin/users/{userId}": { "get": { "tags": ["Admin"], "summary": "View a user", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "userId", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Safe user" }, "404": { "$ref": "#/components/responses/NotFound" }, "403": { "$ref": "#/components/responses/Forbidden" } } } },
+    "/api/admin/users/{userId}/status": { "patch": { "tags": ["Admin"], "summary": "Deactivate or reactivate a user", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "userId", "in": "path", "required": true, "schema": { "type": "string" } }], "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["isActive"], "properties": { "isActive": { "type": "boolean" } } } } } }, "responses": { "200": { "description": "Status changed; old tokens invalidated" }, "400": { "$ref": "#/components/responses/Validation" }, "403": { "$ref": "#/components/responses/Forbidden" } } } },
+    "/api/admin/stats": { "get": { "tags": ["Admin"], "summary": "Get platform statistics", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "User, task, category, and project counts" }, "403": { "$ref": "#/components/responses/Forbidden" } } } },
+    "/api/admin/tasks": { "get": { "tags": ["Admin"], "summary": "View platform tasks", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "status", "in": "query", "schema": { "type": "string", "enum": ["Pending", "In Progress", "Completed", "Cancelled"] } }, { "name": "priority", "in": "query", "schema": { "type": "string", "enum": ["Low", "Medium", "High", "Urgent"] } }, { "name": "userId", "in": "query", "schema": { "type": "string" } }, { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1 } }, { "name": "pageSize", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100 } }], "responses": { "200": { "description": "Platform task list" }, "403": { "$ref": "#/components/responses/Forbidden" } } } },
+    "/api/admin/invalid-resources": {
+      "get": { "tags": ["Admin"], "summary": "List records with missing references", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Invalid task, category, and project lists" }, "403": { "$ref": "#/components/responses/Forbidden" } } }
+    },
+    "/api/admin/invalid-resources/{resourceType}/{resourceId}": { "delete": { "tags": ["Admin"], "summary": "Delete one invalid resource", "description": "Deletes only task, project, or category records confirmed to have missing references. Valid resources are rejected.", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "resourceType", "in": "path", "required": true, "schema": { "type": "string", "enum": ["task", "project", "category"] } }, { "name": "resourceId", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Invalid resource deleted" }, "400": { "$ref": "#/components/responses/Validation" }, "409": { "$ref": "#/components/responses/Conflict" }, "403": { "$ref": "#/components/responses/Forbidden" } } } }
+  }
+}
