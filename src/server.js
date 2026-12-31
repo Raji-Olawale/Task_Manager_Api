@@ -1,13 +1,15 @@
 import "dotenv/config";
 import app from "./app.js";
 import { connectToDatabase } from "./config/database.js";
-
-const PORT = process.env.PORT || 5000;
+import { validateEnvironment } from "./config/environment.js";
+import { ensureDefaultCategories } from "./services/categoryService.js";
 
 try {
+  const { port } = validateEnvironment();
   await connectToDatabase();
-  app.listen(PORT, () => {
-    console.log(`Server running on port ${PORT}`);
+  await ensureDefaultCategories();
+  app.listen(port, () => {
+    console.log(`Server running on port ${port}`);
   });
 } catch (error) {
   console.error(error.message);

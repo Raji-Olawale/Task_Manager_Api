@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "@jest/globals";
-import { connectToDatabase } from "../src/config/database.js";
+import { connectToDatabase, parseMongoDnsServers } from "../src/config/database.js";
 
 const originalMongoUri = process.env.MONGODB_URI;
 
@@ -16,5 +16,15 @@ describe("connectToDatabase", () => {
     delete process.env.MONGODB_URI;
 
     await expect(connectToDatabase()).rejects.toThrow("MONGODB_URI is not configured");
+  });
+});
+
+describe("parseMongoDnsServers", () => {
+  test("returns no custom DNS servers when the setting is empty", () => {
+    expect(parseMongoDnsServers("")).toEqual([]);
+  });
+
+  test("parses and trims comma-separated DNS server addresses", () => {
+    expect(parseMongoDnsServers(" 8.8.8.8, 1.1.1.1 ")).toEqual(["8.8.8.8", "1.1.1.1"]);
   });
 });
